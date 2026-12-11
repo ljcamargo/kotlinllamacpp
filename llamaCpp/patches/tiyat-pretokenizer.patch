@@ -1,0 +1,37 @@
+diff --git a/llamaCpp/src/main/cpp/lib/llama-vocab.cpp b/llamaCpp/src/main/cpp/lib/llama-vocab.cpp
+index b062bb3..b6adb2d 100644
+--- a/llamaCpp/src/main/cpp/lib/llama-vocab.cpp
++++ b/llamaCpp/src/main/cpp/lib/llama-vocab.cpp
+@@ -447,6 +447,9 @@ struct llm_tokenizer_bpe : llm_tokenizer {
+                     "\\p{Han}+",
+                 };
+                 break;
++            case LLAMA_VOCAB_PRE_TYPE_TIYAT:
++                regex_exprs = {}; // ByteLevel with use_regex=false: no pre-splitting
++                break;
+             case LLAMA_VOCAB_PRE_TYPE_SUPERBPE:
+                 regex_exprs = {
+                     "\\p{N}+",
+@@ -2097,6 +2100,10 @@ void llama_vocab::impl::load(llama_model_loader & ml, const LLM_KV & kv) {
+                 tokenizer_pre == "tiny_aya") {
+                 pre_type = LLAMA_VOCAB_PRE_TYPE_TINY_AYA;
+                 clean_spaces = false;
++            } else if (
++                tokenizer_pre == "tiyat") {
++                pre_type = LLAMA_VOCAB_PRE_TYPE_TIYAT;
++                clean_spaces = false;
+             } else if (
+                 tokenizer_pre == "superbpe") {
+                 pre_type = LLAMA_VOCAB_PRE_TYPE_SUPERBPE;
+diff --git a/llamaCpp/src/main/cpp/lib/llama-vocab.h b/llamaCpp/src/main/cpp/lib/llama-vocab.h
+index dd38f45..5090fc0 100644
+--- a/llamaCpp/src/main/cpp/lib/llama-vocab.h
++++ b/llamaCpp/src/main/cpp/lib/llama-vocab.h
+@@ -38,6 +38,7 @@ enum llama_vocab_pre_type {
+     LLAMA_VOCAB_PRE_TYPE_MINERVA         = 27,
+     LLAMA_VOCAB_PRE_TYPE_DEEPSEEK3_LLM   = 28,
+     LLAMA_VOCAB_PRE_TYPE_GPT4O           = 29,
++    LLAMA_VOCAB_PRE_TYPE_TIYAT           = 999,
+     LLAMA_VOCAB_PRE_TYPE_SUPERBPE        = 30,
+     LLAMA_VOCAB_PRE_TYPE_TRILLION        = 31,
+     LLAMA_VOCAB_PRE_TYPE_BAILINGMOE      = 32,
