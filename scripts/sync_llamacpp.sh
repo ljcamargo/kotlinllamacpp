@@ -41,4 +41,12 @@ if [ -d "$TEMP_DIR/cpp/models" ]; then
     cp -r "$TEMP_DIR"/cpp/models "$TARGET_DIR/"
 fi
 
+# Re-apply local patches (the sync above wipes the lib directory).
+# tiyat-pretokenizer.patch adds the "tiyat" tokenizer mode (byte-level BPE, no pre-splitting).
+for PATCH in "$ROOT_DIR"/llamaCpp/patches/*.patch; do
+    [ -e "$PATCH" ] || continue
+    echo "Applying $(basename "$PATCH")"
+    git -C "$ROOT_DIR" apply "$PATCH" || echo "WARNING: $(basename "$PATCH") did not apply (already upstream or conflicting); check manually."
+done
+
 echo "Sync completed successfully!"
