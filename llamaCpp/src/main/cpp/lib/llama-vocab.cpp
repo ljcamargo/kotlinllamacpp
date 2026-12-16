@@ -447,6 +447,9 @@ struct llm_tokenizer_bpe : llm_tokenizer {
                     "\\p{Han}+",
                 };
                 break;
+            case LLAMA_VOCAB_PRE_TYPE_TIYAT:
+                regex_exprs = {}; // ByteLevel with use_regex=false: no pre-splitting
+                break;
             case LLAMA_VOCAB_PRE_TYPE_SUPERBPE:
                 regex_exprs = {
                     "\\p{N}+",
@@ -2096,6 +2099,10 @@ void llama_vocab::impl::load(llama_model_loader & ml, const LLM_KV & kv) {
             } else if (
                 tokenizer_pre == "tiny_aya") {
                 pre_type = LLAMA_VOCAB_PRE_TYPE_TINY_AYA;
+                clean_spaces = false;
+            } else if (
+                tokenizer_pre == "tiyat") {
+                pre_type = LLAMA_VOCAB_PRE_TYPE_TIYAT;
                 clean_spaces = false;
             } else if (
                 tokenizer_pre == "superbpe") {
