@@ -448,6 +448,10 @@ Java_org_nehuatl_llamacpp_LlamaContext_doCompletion(
     llama->params.sampling.top_p = top_p;
     llama->params.sampling.min_p = min_p;
     llama->params.n_predict = n_predict;
+    llama->params.sampling.penalty_last_n  = penalty_last_n;
+    llama->params.sampling.penalty_repeat  = penalty_repeat;
+    llama->params.sampling.penalty_freq    = penalty_freq;
+    llama->params.sampling.penalty_present = penalty_present;
 
     llama->completion->initSampling();
     
