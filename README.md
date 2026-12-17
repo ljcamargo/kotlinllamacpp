@@ -13,7 +13,11 @@ This library provides Kotlin bindings for [llama.cpp](https://github.com/ggergan
 [![ko-fi](https://www.ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P5P6149YRQ)
 
 ## Changelog
-### v0.5.1 (Latest)
+### v0.5.2 (Latest)
+- **`useMmap` is now a parameter** of `LlamaHelper.load(..., useMmap = false)`. Previously `use_mmap` was hardcoded to `false`, which forces llama.cpp down its file-descriptor read path. The default is unchanged, so no behaviour change for existing callers — but if a model fails to load, try `useMmap = true`: that path memory-maps the file and has been observed to succeed where the fd-read path fails.
+- The sample app now passes a `failed` callback and surfaces the load error in its UI state.
+
+### v0.5.1
 - **ABI fix (important)**: 0.5.0 was published with only `arm64-v8a` because the publish was run with `-PnativeArchitectures=arm64-v8a`, which also filtered the AAR. 0.5.1 restores all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`). If you use an emulator or a 32-bit device, upgrade. The build now refuses to publish if that property is set.
 - **Load failures are now observable**: `LlamaHelper.load()` has a new optional `failed: (String) -> Unit` callback. Previously a failed load emitted `LLMEvent.Error` to a flow nobody was subscribed to and never called back, so the caller hung indefinitely.
 - **Real error messages**: model-load failures no longer log a meaningless "unable to load model: 248" (that number was a file descriptor, not an error code). The actual reason is now propagated from native code through `LLMEvent.Error`, the `failed` callback, and the `IllegalStateException` message.
@@ -55,7 +59,7 @@ Modern Android devices possess the power to run sophisticated AI models locally.
 Add the dependency to your project's `build.gradle`:
 ```gradle
 dependencies {
-    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.1'
+    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.2'
 }
 ```
 

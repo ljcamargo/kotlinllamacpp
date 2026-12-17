@@ -49,11 +49,16 @@ class MainViewModel(val contentResolver: ContentResolver): ViewModel() {
             llamaHelper.load(
                 path = path,
                 contextLength = 2048,
-                mmprojPath = mmprojPath
-            ) {
-                Log.i("MainViewModel", "Model loaded successfully")
-                _state.value = GenerationState.ModelLoaded(path)
-            }
+                mmprojPath = mmprojPath,
+                loaded = {
+                    Log.i("MainViewModel", "Model loaded successfully")
+                    _state.value = GenerationState.ModelLoaded(path)
+                },
+                failed = { reason ->
+                    Log.e("MainViewModel", "Model load failed: $reason")
+                    _state.value = GenerationState.Error("Failed to load model: $reason", null)
+                }
+            )
         } catch (e: Exception) {
             _state.value = GenerationState.Error("Failed to load model: ${e.message}", e)
             Log.e(">>> ERR ", "Model load failed", e)

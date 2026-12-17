@@ -28,6 +28,15 @@ class LlamaHelper(
      * @param path a `content://` URI (NOT a filesystem path) -- it is opened via
      *   [ContentResolver], so a real path fails with "Cannot open model URI".
      * @param contextLength context window size.
+     * @param useMmap whether llama.cpp may memory-map the model file instead of
+     *   reading it. Defaults to `false` (the historical behaviour).
+     *
+     *   With `false`, llama.cpp falls back to reading through the file descriptor
+     *   we hand it, which is the path that works with Android's scoped storage.
+     *   With `true`, it uses `mmap()` on the file -- a different code path
+     *   internally, and one that has been observed to succeed where the
+     *   fd-read path fails. If a model fails to load with the default, try
+     *   `useMmap = true` before assuming the file is bad.
      * @param mmprojPath optional multimodal projector URI.
      * @param loaded called with the context id on success.
      * @param failed called with a human-readable reason when the load fails.
@@ -38,6 +47,7 @@ class LlamaHelper(
     fun load(
         path: String,
         contextLength: Int,
+        useMmap: Boolean = false,
         mmprojPath: String? = null,
         loaded: (Long) -> Unit,
         failed: (String) -> Unit = {}
@@ -63,7 +73,7 @@ class LlamaHelper(
             val config = mutableMapOf<String, Any>(
                 "model" to path,
                 "model_fd" to modelFd,
-                "use_mmap" to false,
+                "use_mmap" to useMmap,
                 "use_mlock" to false,
                 "n_ctx" to contextLength,
                 "embedding" to false,
