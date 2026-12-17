@@ -145,6 +145,36 @@ val modelUri = Uri.fromFile(file).toString()
 llamaHelper.load(path = modelUri, contextLength = 2048) { id -> /* Loaded */ }
 ```
 
+### Scenario C: Handling load failures
+
+`load()` takes an optional `failed` callback. Use it — a model that fails to load
+otherwise produces no observable outcome, and the caller waits forever.
+
+```kotlin
+llamaHelper.load(
+    path = modelUri,
+    contextLength = 2048,
+    loaded = { id -> /* ready */ },
+    failed = { reason -> /* show reason; it is also in LLMEvent.Error */ }
+)
+```
+
+The `reason` string comes from llama.cpp itself, and llama.cpp's native log is
+bridged to logcat under the tag `llama` — that tag is where to look when a model
+will not load.
+
+### Scenario D: `useMmap`
+
+`load(..., useMmap = false)` is the default: llama.cpp reads the model through the
+file descriptor we hand it, which is the path that works with Android's scoped
+storage. `useMmap = true` makes it `mmap()` the file instead — a different code
+path internally.
+
+If a model fails to load with the default, **try `useMmap = true` before assuming
+the file is bad**. The mmap path has been observed to succeed where the fd-read
+path fails; if that happens, it is a bug in our fd handling, not a problem with
+your GGUF.
+
 ---
 
 ## Usage Examples
