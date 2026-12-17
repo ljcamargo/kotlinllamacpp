@@ -1,4 +1,6 @@
 import com.vanniktech.maven.publish.AndroidSingleVariantLibrary
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.SourcesJar
 
 plugins {
     alias(libs.plugins.kotlin.android)
@@ -10,9 +12,9 @@ plugins {
 mavenPublishing {
     configure(
         AndroidSingleVariantLibrary(
+            javadocJar = JavadocJar.Javadoc(),
+            sourcesJar = SourcesJar.Sources(),
             variant = "release",
-            sourcesJar = true,
-            publishJavadocJar = true,
         )
     )
 }
@@ -30,33 +32,28 @@ publishing {
     }
 }
 
-fun nativeArchitectures(): List<String> {
-    val value = project.properties["nativeArchitectures"]
-    val archs = value?.toString()?.split(",") ?: listOf("x86_64", "arm64-v8a")
-    return archs.filter { it != "armeabi-v7a" && it != "x86" } // Not building for 32-bit architectures
-}
-
-fun detectTargetPlatform(): String? {
-    val taskName = gradle.startParameter.taskRequests
-        .flatMap { it.args }
-        .find { it.contains("buildCMake") }
-
-    return when {
-        taskName?.contains("x86_64", ignoreCase = true) == true -> "x86_64"
-        taskName?.contains("arm64", ignoreCase = true) == true -> "arm64"
-        else -> null // Default or unknown platform
-    }
-}
-val libsForPlatform = when (detectTargetPlatform()) {
-    "arm64" -> listOf("rnllama_v8", "rnllama_v8_2_fp16", "rnllama_v8_4_fp16_dotprod_i8mm")
-    "x86_64" -> listOf("rnllama_x86_64", "rnllama")
-    else -> listOf("rnllama", "rnllama_v8") // Default or fallback libraries
-}
+/**
+ * ABIs to build the native library for.
+ *
+ * Override per-machine with `-PnativeArchitectures=arm64-v8a,x86_64` (or in
+ * `gradle.properties`) to cut build time on a specific target.
+ *
+ * 64-bit ABIs get the accelerated `rnllama_v8*` / `rnllama_x86_64` targets from
+ * CMakeLists.txt. 32-bit ABIs (armeabi-v7a, x86) fall back to the portable
+ * generic `rnllama` target because ggml-cpu/arch only ships `arm` and `x86`
+ * (64-bit) optimized sources.
+ */
+val nativeArchitectures: List<String> =
+    (project.properties["nativeArchitectures"] as String?)
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
 android {
     namespace = "org.nehuatl.llamacpp"
     compileSdk = 36
-    ndkVersion = "29.0.13846066"
+    ndkVersion = "30.0.14904198"
 
     defaultConfig {
         minSdk = 24
@@ -65,8 +62,7 @@ android {
         consumerProguardFiles("consumer-rules.pro")
         externalNativeBuild {
             cmake {
-                abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
-                //abiFilters(*nativeArchitectures().toTypedArray())
+                abiFilters(*nativeArchitectures.toTypedArray())
                 arguments += listOf(
                     "-DLLAMA_BUILD_COMMON=ON",
                     "-DCMAKE_BUILD_TYPE=Release"
@@ -76,20 +72,9 @@ android {
         }
         ndk {
             //noinspection ChromeOsAbiSupport
-            abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
+            abiFilters.addAll(nativeArchitectures)
         }
     }
-    /*buildFeatures {
-        prefabPublishing = true
-    }
-
-    prefab {
-        libsForPlatform.forEach { libName ->
-            create(libName) {
-                headers = "src/main/cpp/lib" // Common header path
-            }
-        }
-    }*/
 
     buildTypes {
         release {

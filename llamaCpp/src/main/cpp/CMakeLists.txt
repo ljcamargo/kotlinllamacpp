@@ -1,5 +1,15 @@
 cmake_minimum_required(VERSION 3.10)
 
+# llama.cpp is compiled into several LTO-enabled shared libraries per ABI. Letting
+# ninja spawn one compile job per core can exhaust RAM on developer machines, so
+# bound the parallel compile pool. Override with -DLLAMA_JOBS=<n>.
+if(NOT DEFINED LLAMA_JOBS)
+    set(LLAMA_JOBS 2)
+endif()
+set(CMAKE_JOB_POOLS "compile=${LLAMA_JOBS};link=1")
+set(CMAKE_JOB_POOL_COMPILE compile)
+set(CMAKE_JOB_POOL_LINK link)
+
 project("llamacppkt")
 
 set(CMAKE_CXX_STANDARD 17)

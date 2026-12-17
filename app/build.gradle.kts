@@ -6,16 +6,19 @@ plugins {
     alias(libs.plugins.kotlin.compose)
 }
 
-fun nativeArchitectures(): List<String> {
-    val value = project.properties["nativeArchitectures"]
-    val archs = value?.toString()?.split(",") ?: listOf("x86_64", "arm64-v8a")
-    return archs.filter { it != "armeabi-v7a" && it != "x86" } // Not building for 32-bit architectures
-}
+// ABIs to build for. Mirrors the library module default; override with
+// `-PnativeArchitectures=arm64-v8a,x86_64` to speed up local builds.
+val nativeArchitectures: List<String> =
+    (project.properties["nativeArchitectures"] as String?)
+        ?.split(",")
+        ?.map { it.trim() }
+        ?.filter { it.isNotEmpty() }
+        ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
 android {
     namespace = "org.nehuatl.sample"
     compileSdk = 36
-    ndkVersion = "29.0.13846066"
+    ndkVersion = "30.0.14904198"
 
     defaultConfig {
         applicationId = "org.nehuatl.sample"
@@ -27,7 +30,7 @@ android {
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
         ndk {
-            abiFilters.addAll(listOf("arm64-v8a", "x86_64"))
+            abiFilters.addAll(nativeArchitectures)
         }
         externalNativeBuild {
             cmake {

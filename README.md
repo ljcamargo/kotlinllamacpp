@@ -13,7 +13,14 @@ This library provides Kotlin bindings for [llama.cpp](https://github.com/ggergan
 [![ko-fi](https://www.ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P5P6149YRQ)
 
 ## Changelog
-### v0.4.0 (Latest)
+### v0.5.0 (Latest)
+- **All ABIs**: Now builds for `arm64-v8a`, `armeabi-v7a`, `x86_64` and `x86` (was 64-bit only). 32-bit ABIs use the portable generic target. Override per machine with `-PnativeArchitectures=arm64-v8a,x86_64`.
+- **Sampling Parameters**: `doCompletion` now honours `penalty_last_n`, `penalty_repeat`, `penalty_freq` and `penalty_present` (previously accepted but silently ignored).
+- **In-house Tokenizer**: Added the `tiyat` pre-tokenizer mode, persisted as a patch across native syncs.
+- **Build Modernization**: Gradle daemon pinned to JDK 17 (Gradle 8.14.3 does not run on JDK 25); NDK bumped to 30.0.14904198; build parallelism capped to avoid OOM on dev machines.
+- **Tooling**: Native sync is now non-destructive — it stages upstream sources for diffing instead of overwriting the tree. See `AGENTS.md`.
+
+### v0.4.0
 - **Modernized Core**: Native codebase synchronized with the latest `llama.cpp` upstream (via `cui-llama.rn`).
 - **Multimodal Support**: Full support for vision models (e.g., LLaVA) using `mmproj` files.
 - **Improved File Handling**: Migrated to a robust File Descriptor (FD) passing mechanism, bypassing Android's scoped storage restrictions.
@@ -40,7 +47,7 @@ Modern Android devices possess the power to run sophisticated AI models locally.
 Add the dependency to your project's `build.gradle`:
 ```gradle
 dependencies {
-    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.4.0'
+    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.0'
 }
 ```
 
@@ -181,7 +188,7 @@ For a complete working implementation, explore the following files in the [Demo 
 3.  [`ChatScreen.kt`](app/src/main/java/org/nehuatl/sample/ChatScreen.kt): A full Jetpack Compose UI showing how to display inference progress, block inputs during analysis, and handle multimodal results.
 
 ## Native Code Maintenance
-The native C++ core is synchronized with modernized `llama.cpp` forks. For instructions on how to update or rebuild the native components, see the [llamaCpp Library README](llamaCpp/README.md).
+The native C++ core is synchronized with modernized `llama.cpp` forks. Syncing is a **manual, reviewed process** (it stages upstream sources for diffing — it does not overwrite the tree), because the synced code also carries local patches. Do not run it unattended. For instructions on how to update or rebuild the native components, see the [llamaCpp Library README](llamaCpp/README.md) and [AGENTS.md](AGENTS.md).
 
 ## Contributing & License
 Contributions are welcome! Please feel free to submit a Pull Request. This project is licensed under the **MIT License**.
