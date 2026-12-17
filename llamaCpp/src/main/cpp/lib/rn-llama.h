@@ -64,6 +64,13 @@ struct llama_rn_context {
     common_chat_templates_ptr templates;
     int n_ctx;
 
+    //
+    // Last fatal error from loadModel(), if any. Populated on failure so the
+    // caller (JNI / Kotlin) can surface the real reason instead of a generic
+    // string. Empty when the last load succeeded.
+    //
+    std::string load_error;
+
     // Completion context (DEPRECATED: Use slot_manager for parallel decoding)
     llama_rn_context_completion *completion = nullptr;
 

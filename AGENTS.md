@@ -85,3 +85,29 @@ this repo), the patch workflow, and the architectural rules that must keep holdi
 The artifact is published via `mavenPublish` + `nmcp`. Bumping the published version
 means editing `VERSION_NAME` in `gradle.properties`. Validate publishing config with
 `./gradlew :llamaCpp:generatePomFileForMavenPublication`.
+
+> [!CAUTION]
+> **Never pass `-PnativeArchitectures` to a publish task.**
+> That property filters `abiFilters` as well as the native build, so a publish run
+> with it ships an AAR missing ABIs. This is exactly how **0.5.0** was released
+> with only `arm64-v8a` (published with `-PnativeArchitectures=arm64-v8a`), which
+> silently broke every emulator and 32-bit device. `llamaCpp/build.gradle.kts` now
+> throws a `GradleException` if a publishing task sees that property set — do not
+> "fix" that guard by removing it.
+
+Publish with the full ABI set:
+
+```bash
+./gradlew :llamaCpp:publishToMavenCentral
+```
+
+The native build for all four ABIs is slow (arm64-v8a alone is ~8 min with
+`--max-workers=2`, plus three more ABIs). Just wait for it — do not speed it up
+with `-PnativeArchitectures`.
+
+After uploading, confirm the artifact really contains all ABIs before releasing in
+the Portal:
+
+```bash
+unzip -l llamaCpp/build/outputs/aar/llamaCpp-release.aar | grep 'jni/'
+```

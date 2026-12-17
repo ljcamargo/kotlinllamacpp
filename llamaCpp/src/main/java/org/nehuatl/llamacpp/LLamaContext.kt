@@ -85,9 +85,6 @@ class LlamaContext(
     val modelDetails: Map<String, Any>
 
     init {
-        if (!isArm64V8a() && !isX86_64()) {
-            throw IllegalStateException("Only 64-bit architectures are supported")
-        }
         if (!params.containsKey("model")) {
             throw IllegalArgumentException("Missing required parameter: model")
         }
@@ -125,7 +122,14 @@ class LlamaContext(
             (params["image_fds"] as? List<Int>)?.toIntArray() ?: intArrayOf()
         )
         if (this.context == 0L) {
-            throw IllegalStateException("Failed to initialize llama context")
+            // Include the reason captured natively: model/context init failures are
+            // usually actionable (unsupported tensor, bad arch, OOM) and a bare
+            // "Failed to initialize llama context" told the caller nothing.
+            val reason = getLastLoadError().takeIf { it.isNotBlank() }
+            throw IllegalStateException(
+                if (reason != null) "Failed to initialize llama context: $reason"
+                else "Failed to initialize llama context"
+            )
         }
         this.modelDetails = loadModelDetails(this.context).toMutableMap()
     }
@@ -275,6 +279,12 @@ class LlamaContext(
     ): Long
 
     private external fun loadModelDetails(contextPtr: Long): Map<String, Any>
+
+    /**
+     * Reason for the most recent native model-load failure, or an empty string
+     * if the last load succeeded. Call this after [initContextWithFd] returns 0.
+     */
+    private external fun getLastLoadError(): String
 
     external fun getFormattedChat(contextPtr: Long, messages: Array<Map<String, Any>>, chatTemplate: String): String
 

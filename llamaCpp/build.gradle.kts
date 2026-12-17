@@ -50,6 +50,30 @@ val nativeArchitectures: List<String> =
         ?.filter { it.isNotEmpty() }
         ?: listOf("arm64-v8a", "armeabi-v7a", "x86_64", "x86")
 
+/**
+ * Guard: never publish a narrowed artifact.
+ *
+ * `-PnativeArchitectures=...` exists ONLY as a local build-time shortcut. It
+ * also filters `abiFilters`, so passing it to a publish/sign invocation ships an
+ * AAR that is missing ABIs -- which is exactly how 0.5.0 was released with only
+ * arm64-v8a (it was published with `-PnativeArchitectures=arm64-v8a`).
+ *
+ * Rather than rely on remembering to drop the flag, fail loudly: a publishing
+ * task requires the full default ABI set.
+ */
+val isPublishing = gradle.startParameter.taskNames.any {
+    val n = it.lowercase()
+    n.contains("publish") || n.contains("mavencentral") || n.contains("nmcp")
+}
+if (isPublishing && project.properties["nativeArchitectures"] != null) {
+    throw GradleException(
+        "Refusing to publish with -PnativeArchitectures overridden." +
+        " That property filters abiFilters and would ship an AAR missing ABIs" +
+        " (0.5.0 shipped arm64-v8a only for exactly this reason)." +
+        " Run the publish without the flag so all ABIs are included."
+    )
+}
+
 android {
     namespace = "org.nehuatl.llamacpp"
     compileSdk = 36

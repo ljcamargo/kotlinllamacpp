@@ -26,6 +26,43 @@ static inline int min(int a, int b) {
     return (a < b) ? a : b;
 }
 
+//
+// Bridge llama.cpp / ggml logging into logcat.
+//
+// Without this, llama.cpp's own output (which is exactly what says WHY a model
+// failed to load -- "model has unused tensor", "failed to load model", etc.)
+// goes to stderr, which on Android no one ever sees. Installing this callback
+// is what makes load failures diagnosable on-device.
+//
+// This is installed once, lazily, on first context creation.
+//
+static void llamacpp_log_to_logcat(enum lm_ggml_log_level level, const char * text, void * user_data) {
+    UNUSED(user_data);
+    if (text == nullptr) return;
+
+    android_LogPriority priority;
+    switch (level) {
+        case LM_GGML_LOG_LEVEL_ERROR: priority = ANDROID_LOG_ERROR; break;
+        case LM_GGML_LOG_LEVEL_WARN:  priority = ANDROID_LOG_WARN;  break;
+        case LM_GGML_LOG_LEVEL_INFO:  priority = ANDROID_LOG_INFO;  break;
+        case LM_GGML_LOG_LEVEL_DEBUG: priority = ANDROID_LOG_DEBUG; break;
+        default:                      priority = ANDROID_LOG_DEBUG; break;
+    }
+
+    __android_log_write(priority, "llama", text);
+}
+
+static void ensure_llama_logging_installed() {
+    static bool installed = false;
+    if (!installed) {
+        installed = true;
+        llama_log_set(llamacpp_log_to_logcat, nullptr);
+        lm_ggml_log_set(llamacpp_log_to_logcat, nullptr);
+        mtmd_log_set(llamacpp_log_to_logcat, nullptr);
+        LOGI("llama.cpp native logging bridged to logcat (tag: llama)");
+    }
+}
+
 extern "C" {
 
 // Helper method to create a Java HashMap
@@ -202,6 +239,10 @@ static inline void putHashMapHashMap(JNIEnv *env, jobject hashMap, const char *k
 
 std::unordered_map<long, rnllama::llama_rn_context *> context_map;
 
+// Reason for the most recent loadModel() failure. Empty after a successful load.
+// Read by the Kotlin layer via getLastLoadError().
+static std::string last_load_error;
+
 JNIEXPORT jlong JNICALL
 Java_org_nehuatl_llamacpp_LlamaContext_initContextWithFd(
         JNIEnv *env,
@@ -223,6 +264,8 @@ Java_org_nehuatl_llamacpp_LlamaContext_initContextWithFd(
         jintArray image_fds
 ) {
     UNUSED(thiz);
+
+    ensure_llama_logging_installed();
 
     common_params defaultParams;
 
@@ -282,6 +325,7 @@ Java_org_nehuatl_llamacpp_LlamaContext_initContextWithFd(
     bool ok = llama->loadModel(defaultParams);
 
     if (ok) {
+        last_load_error.clear();
         context_map[(long) llama->ctx] = llama;
         if (!defaultParams.mmproj.path.empty()) {
             LOGI("Initializing multimodal with mmproj: %s", defaultParams.mmproj.path.c_str());
@@ -290,11 +334,29 @@ Java_org_nehuatl_llamacpp_LlamaContext_initContextWithFd(
             LOGI("Context multimodal enabled check: %s", llama->isMultimodalEnabled() ? "yes" : "no");
         }
     } else {
+        // Preserve the reason before the context is destroyed so the Kotlin
+        // layer can surface something better than "Model initialization failed".
+        last_load_error = llama->load_error.empty()
+            ? std::string("model load failed (no further detail from llama.cpp)")
+            : llama->load_error;
+        LOGW("loadModel failed: %s", last_load_error.c_str());
         delete llama;
     }
 
     env->ReleaseStringUTFChars(lora_str, lora_chars);
     return ok ? reinterpret_cast<jlong>(llama->ctx) : 0;
+}
+
+//
+// Returns the reason for the most recent loadModel() failure, or an empty
+// string if the last load succeeded. Kotlin reads this after initContextWithFd
+// returns 0 so the caller gets a real diagnostic instead of a generic message.
+//
+JNIEXPORT jstring JNICALL
+Java_org_nehuatl_llamacpp_LlamaContext_getLastLoadError(
+        JNIEnv *env, jobject thiz) {
+    UNUSED(thiz);
+    return env->NewStringUTF(last_load_error.c_str());
 }
 
 JNIEXPORT jobject JNICALL

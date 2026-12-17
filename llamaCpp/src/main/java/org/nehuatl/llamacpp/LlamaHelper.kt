@@ -22,11 +22,25 @@ class LlamaHelper(
     private var tokenCount = 0
     private var allText = ""
 
+    /**
+     * Load a GGUF model.
+     *
+     * @param path a `content://` URI (NOT a filesystem path) -- it is opened via
+     *   [ContentResolver], so a real path fails with "Cannot open model URI".
+     * @param contextLength context window size.
+     * @param mmprojPath optional multimodal projector URI.
+     * @param loaded called with the context id on success.
+     * @param failed called with a human-readable reason when the load fails.
+     *   Optional for backward compatibility, but **strongly** recommended: without
+     *   it a failed load produces no observable outcome and the caller waits
+     *   forever.
+     */
     fun load(
         path: String,
         contextLength: Int,
         mmprojPath: String? = null,
-        loaded: (Long) -> Unit
+        loaded: (Long) -> Unit,
+        failed: (String) -> Unit = {}
     ) {
         currentContext?.let { id -> llama.releaseContext(id) }
         
@@ -76,6 +90,7 @@ class LlamaHelper(
 
             loadJob = scope.launch {
                 Log.d("LlamaHelper", ">>> will start llama context with config: $config")
+                var failure: String? = null
                 val result = try {
                     llama.startEngine(config) {
                         allText += it
@@ -84,11 +99,17 @@ class LlamaHelper(
                     }
                 } catch (e: Exception) {
                     Log.e("LlamaHelper", "Engine start failed", e)
+                    failure = e.message ?: e.javaClass.simpleName
                     null
                 }
 
                 if (result == null) {
-                    sharedFlow.tryEmit(LLMEvent.Error("Model initialization failed"))
+                    val message = failure ?: "Model initialization failed"
+                    sharedFlow.tryEmit(LLMEvent.Error(message))
+                    // Without this the caller has no way to observe the failure:
+                    // LLMEvent.Error is only seen by an already-subscribed collector,
+                    // and `loaded` never fires. The load would hang the UI forever.
+                    failed(message)
                     return@launch
                 }
 
@@ -100,8 +121,10 @@ class LlamaHelper(
                 loaded(currentContext!!.toLong())
             }
         } catch (e: Exception) {
-            Log.e("LlamaHelper", "Failed to prepare model loading", e)
-            sharedFlow.tryEmit(LLMEvent.Error("Failed to open files: ${e.message}"))
+            val message = "Failed to open files: ${e.message}"
+            Log.e("LlamaHelper", message, e)
+            sharedFlow.tryEmit(LLMEvent.Error(message))
+            failed(message)
         }
     }
 

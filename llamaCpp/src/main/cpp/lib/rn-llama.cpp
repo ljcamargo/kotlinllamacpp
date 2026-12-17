@@ -217,9 +217,47 @@ bool llama_rn_context::loadModel(common_params &params_)
     ctx = llama_init->context();
     if (model == nullptr)
     {
-        LOG_ERROR("unable to load model: %s", params_.model.path.c_str());
+        //
+        // NOTE: `params.model.path` is NOT a filesystem path in this build -- on
+        // Android the model is opened from a dup()'d file descriptor and the
+        // JNI layer stores the descriptor number in `model.path` as a string
+        // (see initContextWithFd in jni.cpp). Logging it just printed a bare
+        // number (e.g. "unable to load model: 248"), which told the user
+        // nothing. The reporter who hit this rightly noted the number changes
+        // when unrelated parameters change -- because it is an fd, not an
+        // error code.
+        //
+        // `common_init_from_params` cannot return a reason (it returns a struct
+        // whose model pointer is null), so we point at the actual cause and
+        // surface the stage that failed.
+        //
+        const bool ctx_ok = (ctx != nullptr);
+        load_error = ctx_ok
+            ? "llama_context creation failed (model loaded, context did not)"
+            : "llama_model_load_from_file failed: see preceding llama.cpp native log lines "
+              "(set the log callback / check logcat tag 'llama') for the exact reason";
+
+        LOG_ERROR("unable to load model (fd-based load): %s", load_error.c_str());
+        LOG_ERROR("hint: enable native logging to see the real cause; "
+                  "params.n_ctx=%d, n_batch=%d, n_gpu_layers=%d, use_mmap=%d",
+                  params.n_ctx, params.n_batch, params.n_gpu_layers, (int) params.use_mmap);
         return false;
     }
+
+    // The model loaded but the context did not. `ctx` is dereferenced below, so
+    // this has to be checked explicitly -- previously a null ctx would have
+    // been accepted here and crashed further down.
+    if (ctx == nullptr) {
+        load_error = "llama_context creation failed (model loaded, context did not); "
+                     "see preceding llama.cpp native log lines for the exact reason";
+        LOG_ERROR("unable to create llama context for loaded model: %s", load_error.c_str());
+        LOG_ERROR("hint: params.n_ctx=%d, n_batch=%d, n_gpu_layers=%d",
+                  params.n_ctx, params.n_batch, params.n_gpu_layers);
+        return false;
+    }
+
+    load_error.clear();
+
     templates = common_chat_templates_init(model, params.chat_template);
     n_ctx = llama_n_ctx(ctx);
 

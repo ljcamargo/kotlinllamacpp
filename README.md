@@ -13,7 +13,15 @@ This library provides Kotlin bindings for [llama.cpp](https://github.com/ggergan
 [![ko-fi](https://www.ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P5P6149YRQ)
 
 ## Changelog
-### v0.5.0 (Latest)
+### v0.5.1 (Latest)
+- **ABI fix (important)**: 0.5.0 was published with only `arm64-v8a` because the publish was run with `-PnativeArchitectures=arm64-v8a`, which also filtered the AAR. 0.5.1 restores all four ABIs (`arm64-v8a`, `armeabi-v7a`, `x86_64`, `x86`). If you use an emulator or a 32-bit device, upgrade. The build now refuses to publish if that property is set.
+- **Load failures are now observable**: `LlamaHelper.load()` has a new optional `failed: (String) -> Unit` callback. Previously a failed load emitted `LLMEvent.Error` to a flow nobody was subscribed to and never called back, so the caller hung indefinitely.
+- **Real error messages**: model-load failures no longer log a meaningless "unable to load model: 248" (that number was a file descriptor, not an error code). The actual reason is now propagated from native code through `LLMEvent.Error`, the `failed` callback, and the `IllegalStateException` message.
+- **Native logging bridged to logcat** (tag `llama`): llama.cpp's own output is now visible on-device, instead of going to a stderr nobody sees. This is what makes load failures diagnosable.
+- **32-bit devices supported**: removed the `Only 64-bit architectures are supported` guard that rejected devices the 32-bit ABIs (added in 0.5.0) were meant to serve.
+- **Docs**: `LlamaHelper.load()`'s parameter is a `content://` URI, not a filesystem path — now documented.
+
+### v0.5.0
 - **All ABIs**: Now builds for `arm64-v8a`, `armeabi-v7a`, `x86_64` and `x86` (was 64-bit only). 32-bit ABIs use the portable generic target. Override per machine with `-PnativeArchitectures=arm64-v8a,x86_64`.
 - **Sampling Parameters**: `doCompletion` now honours `penalty_last_n`, `penalty_repeat`, `penalty_freq` and `penalty_present` (previously accepted but silently ignored).
 - **In-house Tokenizer**: Added the `tiyat` pre-tokenizer mode, persisted as a patch across native syncs.
@@ -47,7 +55,7 @@ Modern Android devices possess the power to run sophisticated AI models locally.
 Add the dependency to your project's `build.gradle`:
 ```gradle
 dependencies {
-    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.0'
+    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.1'
 }
 ```
 
