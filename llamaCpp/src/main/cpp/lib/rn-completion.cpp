@@ -240,11 +240,22 @@ completion_token_output llama_rn_context_completion::nextToken()
     completion_token_output result;
     result.tok = -1;
 
-    if (embd.size() >= (size_t)parent_ctx->params.n_ctx)
+    //
+    // NOTE: compare against the context's ACTUAL n_ctx, not params.n_ctx.
+    //
+    // llama.cpp pads n_ctx up to a multiple of 256
+    // (cparams.n_ctx = LM_GGML_PAD(cparams.n_ctx, 256) in llama-context.cpp), so
+    // asking for 918 gives a real context of 1024. `parent_ctx->n_ctx` comes from
+    // llama_n_ctx(ctx) and is the padded value; `params.n_ctx` is only what the
+    // caller requested. Checking the latter made the loop report "context full,
+    // n_ctx: 918, tokens: 918" on the very first decode step after a 6-token
+    // prompt, because the two numbers disagree.
+    //
+    if (embd.size() >= (size_t)parent_ctx->n_ctx)
     {
         if (!parent_ctx->params.ctx_shift) {
             // If context shifting is disabled, stop generation
-            LOG_WARNING("context full, n_ctx: %d, tokens: %d", parent_ctx->params.n_ctx, embd.size());
+            LOG_WARNING("context full, n_ctx: %d, tokens: %d", parent_ctx->n_ctx, embd.size());
             has_next_token = false;
             context_full = true;
             return result;

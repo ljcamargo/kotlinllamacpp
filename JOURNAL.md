@@ -91,3 +91,72 @@ missing. It is not created automatically.
 - Some AndroidX minor bumps are actually breaking: `androidx.core` 1.19+ and
   `androidx.lifecycle` 2.11+ require AGP 9.1 and `compileSdk 37`. Those versions
   stay pinned until the AGP upgrade. See `OPTIMIZATIONS.md`.
+
+## tiyat model load failure — resolved (0.5.2)
+
+A real-world investigation worth keeping. An in-house model
+(`tiyat-arch1-alpha-Q4_K_M.gguf`) failed to load on device with
+`unable to load model: 248` and no other information.
+
+**What actually fixed it (0.5.1/0.5.2):** adding the native logging bridge and a
+real error message. The reporter confirmed both `useMmap=false` and
+`useMmap=true` load successfully on 0.5.2 — so the load itself was never
+actually broken in the way it appeared; **the failure was invisible, not
+fatal.** The original cause is still unknown, and the reporter said as much:
+"I still don't know the original cause, only that it's gone."
+
+**Lesson (the important one):** if the library cannot tell you *why* something
+failed, a genuine problem and a report-with-no-detail look identical. Fix the
+observability before chasing the bug. Two of the three things that made this
+solvable were pure diagnostics:
+
+- `llama.cpp`'s `llama_log_set` / `lm_ggml_log_set` were never called, so its
+  loader output went to a stderr nobody sees on Android. Bridging them to logcat
+  (tag `llama`) is what turned an opaque failure into a diagnosable one. **Do
+  not remove this bridge.**
+- `load()` had no error callback, so a failed load produced no observable
+  outcome at all. `failed: (String) -> Unit` fixes that.
+- `unable to load model: <n>` was printing a `dup()`'d file descriptor (the
+  FD-as-path trick in `jni.cpp` stores the fd number in `model.path`), not an
+  error code. This is also why the number changed with `n_ctx`.
+
+**Why we were wrong about the GGUF.** Our first instinct was that the model file
+was malformed. It wasn't — the maintainers verified all 149 tensors and shapes
+and loaded it in stock `llama.cpp`. We proposed two hypotheses on the file
+(`TENSOR_NOT_REQUIRED` missing biases) before reading the loader source, which
+actually *does* create those biases as required tensors. Reading llama.cpp's
+`llm_load_tensors` costs less than guessing about the file.
+
+**The mmap hypothesis did not pan out.** We suspected `use_mmap=false` + the fd
+read path was the culprit, since the maintainers had validated the file on
+desktop (mmap on). Their test showed both paths load fine. `useMmap` is still a
+useful parameter to keep, but it was not the bug.
+
+### Two open issues reported against 0.5.2 (in our code, not yet fixed)
+
+1. **`nextToken` checks `params.n_ctx` (unpadded), not the context's real
+   `n_ctx`.** llama.cpp pads `n_ctx` up to a multiple of 256 in
+   `llama-context.cpp` (`cparams.n_ctx = LM_GGML_PAD(cparams.n_ctx, 256)`), so
+   asking for 918 gives a real context of 1024. But `rn-completion.cpp`'s
+   `nextToken` tests `embd.size() >= parent_ctx->params.n_ctx` — i.e. against
+   **918**, the requested value, not 1024, the actual one. For this model that
+   meant `context full, n_ctx: 918, tokens: 918` reported on the very first
+   decode step after a 6-token prompt. It still generates (the padding means
+   there is room), but the check is inconsistent with reality. The fix is to
+   compare against `parent_ctx->n_ctx` (set from `llama_n_ctx(ctx)`) or the
+   context's real value, not the raw request.
+
+2. **`ctx_shift` is false**, so a long prompt on a small-context model cannot
+   slide. `common.h` defaults `ctx_shift = false`, and `common.cpp` disables it
+   anyway when the KV cache cannot shift — which is the case here. This is
+   llama.cpp's own default, not something we set; but with a 918-token model it
+   means anything over ~900 tokens hits the limit. Worth documenting or making
+   configurable.
+
+### Useful data point for the next person
+
+A failing load is *not* always a broken file. In this case the file was
+perfect and so was the runtime; only the reporting was broken. When we reach
+for a hypothesis next time, check what the library can actually *observe* first
+— a load that silently produces nothing is indistinguishable from a load that
+fails for an unknown reason.

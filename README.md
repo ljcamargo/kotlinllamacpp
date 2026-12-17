@@ -13,7 +13,10 @@ This library provides Kotlin bindings for [llama.cpp](https://github.com/ggergan
 [![ko-fi](https://www.ko-fi.com/img/githubbutton_sm.svg)](https://ko-fi.com/P5P6149YRQ)
 
 ## Changelog
-### v0.5.2 (Latest)
+### v0.5.3 (Latest)
+- **Fixed a premature "context full" warning.** The completion loop compared the token count against the *requested* `n_ctx`, but llama.cpp pads `n_ctx` up to a multiple of 256 — asking for 918 gives a real context of 1024. So a 918-context model logged `context full, n_ctx: 918, tokens: 918` on the first decode step after a 6-token prompt. The check now uses the context's actual size, matching the rest of the code.
+
+### v0.5.2
 - **`useMmap` is now a parameter** of `LlamaHelper.load(..., useMmap = false)`. Previously `use_mmap` was hardcoded to `false`, which forces llama.cpp down its file-descriptor read path. The default is unchanged, so no behaviour change for existing callers — but if a model fails to load, try `useMmap = true`: that path memory-maps the file and has been observed to succeed where the fd-read path fails.
 - The sample app now passes a `failed` callback and surfaces the load error in its UI state.
 
@@ -59,7 +62,7 @@ Modern Android devices possess the power to run sophisticated AI models locally.
 Add the dependency to your project's `build.gradle`:
 ```gradle
 dependencies {
-    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.2'
+    implementation 'io.github.ljcamargo:llamacpp-kotlin:0.5.3'
 }
 ```
 
